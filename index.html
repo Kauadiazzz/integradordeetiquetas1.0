@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Integrador de Etiquetas e Guias</title>
+  <meta name="description" content="Junta etiquetas de envio e guias de remessa da Amazon em páginas de 100 × 150 mm para impressão térmica. Processamento local no navegador.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='7' y='2' width='18' height='28' rx='3' fill='%231f5fd1'/%3E%3Crect x='10' y='6' width='12' height='9' rx='1' fill='%23fff'/%3E%3Crect x='10' y='18' width='12' height='2' fill='%23fff'/%3E%3Crect x='10' y='22' width='12' height='2' fill='%23fff'/%3E%3Crect x='10' y='26' width='8' height='2' fill='%23fff'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="estilos.css">
+</head>
+<body>
+  <main class="app">
+    <header class="topo">
+      <h1>Integrador de Etiquetas e Guias de Remessa</h1>
+      <p class="topo-sub">Junta cada etiqueta de envio com a guia de remessa do mesmo pedido em uma única página de <strong>100&nbsp;×&nbsp;150&nbsp;mm</strong>, pronta para a impressora térmica.</p>
+      <p class="privacidade">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a5 5 0 0 0-5 5v3H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-1V7a5 5 0 0 0-5-5Zm-3 5a3 3 0 1 1 6 0v3H9V7Z"/></svg>
+        Os arquivos são processados no seu navegador e não são enviados para nenhum servidor.
+      </p>
+    </header>
+
+    <div id="erro-geral" class="erro-geral" role="alert" hidden></div>
+
+    <section class="cartao" data-secao="etiquetas" aria-labelledby="titulo-etiquetas">
+      <div class="cartao-topo">
+        <span class="passo" aria-hidden="true">1</span>
+        <h2 id="titulo-etiquetas">Etiquetas de envio</h2>
+        <span class="contagem" aria-live="polite"></span>
+        <button type="button" class="limpar" hidden>Limpar</button>
+      </div>
+      <label class="area-upload" tabindex="0">
+        <input type="file" accept=".pdf,application/pdf" multiple>
+        <svg class="area-icone" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a1 1 0 0 1 .7.3l4 4a1 1 0 1 1-1.4 1.4L13 6.4V15a1 1 0 1 1-2 0V6.4L8.7 8.7a1 1 0 0 1-1.4-1.4l4-4A1 1 0 0 1 12 3Zm-7 13a1 1 0 0 1 1 1v2h12v-2a1 1 0 1 1 2 0v2a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-2a1 1 0 0 1 1-1Z"/></svg>
+        <span class="area-titulo">Arraste os PDFs das etiquetas de envio para cá</span>
+        <span class="area-sub">ou clique para selecionar · um ou vários arquivos</span>
+      </label>
+      <p class="mensagem" role="status" hidden></p>
+      <ul class="lista-arquivos"></ul>
+    </section>
+
+    <section class="cartao" data-secao="guias" aria-labelledby="titulo-guias">
+      <div class="cartao-topo">
+        <span class="passo" aria-hidden="true">2</span>
+        <h2 id="titulo-guias">Guias de remessa</h2>
+        <span class="contagem" aria-live="polite"></span>
+        <button type="button" class="limpar" hidden>Limpar</button>
+      </div>
+      <label class="area-upload" tabindex="0">
+        <input type="file" accept=".pdf,application/pdf" multiple>
+        <svg class="area-icone" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a1 1 0 0 1 .7.3l4 4a1 1 0 1 1-1.4 1.4L13 6.4V15a1 1 0 1 1-2 0V6.4L8.7 8.7a1 1 0 0 1-1.4-1.4l4-4A1 1 0 0 1 12 3Zm-7 13a1 1 0 0 1 1 1v2h12v-2a1 1 0 1 1 2 0v2a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-2a1 1 0 0 1 1-1Z"/></svg>
+        <span class="area-titulo">Arraste os PDFs das guias de remessa para cá</span>
+        <span class="area-sub">ou clique para selecionar · um ou vários arquivos</span>
+      </label>
+      <p class="mensagem" role="status" hidden></p>
+      <ul class="lista-arquivos"></ul>
+    </section>
+
+    <fieldset class="cartao modelos-impressao" id="modelo-impressao">
+      <legend>Modelo de impressão</legend>
+      <label class="modelo-opcao">
+        <input type="radio" name="modelo-impressao" value="destaque" checked>
+        <span class="modelo-desenho" aria-hidden="true"><span class="md-etq"></span><span class="md-id">ID</span></span>
+        <span><strong>Etiqueta em destaque</strong><small>Etiqueta grande e, embaixo, o ID do pedido (Order ID) e a declaração de conteúdo: código, produto e quantidade da guia.</small></span>
+      </label>
+      <label class="modelo-opcao">
+        <input type="radio" name="modelo-impressao" value="deitadas">
+        <span class="modelo-desenho deitadas" aria-hidden="true"><span class="md-etq"></span><span class="md-guia"></span></span>
+        <span><strong>Etiqueta e guia deitadas</strong><small>Etiqueta em cima e guia de remessa completa embaixo, as duas deitadas.</small></span>
+      </label>
+    </fieldset>
+
+    <section class="cartao grupos-config" aria-labelledby="titulo-grupos">
+      <details id="grupos-detalhes">
+        <summary>
+          <span class="grupos-config-titulo">
+            <h2 id="titulo-grupos">Grupos de etiquetas por produto</h2>
+            <span id="grupos-contagem" class="contagem"></span>
+          </span>
+        </summary>
+        <p class="grupos-explica">Separe as etiquetas do lote por tipo de produto para imprimir e separar cada grupo de uma vez. Cada pedido vai para o grupo cujo nome de produto contém uma das palavras-chave, ou cujo SKU está cadastrado. Maiúsculas, acentos, plural, kits, tamanhos e cores não atrapalham: “Tapete Higiênico” pega “Kit 3 Tapetes Higiênicos 80x60 Lavanda”. Também pode colar o nome completo do produto do seu catálogo: vale o tipo do produto (as primeiras palavras), mesmo que na Amazon o título seja diferente. Os grupos ficam salvos neste navegador e valem para os próximos lotes.</p>
+        <ul id="grupos-cadastro" class="grupos-cadastro"></ul>
+        <form id="grupo-form" class="grupo-form" hidden novalidate>
+          <h3 id="grupo-form-titulo">Novo grupo</h3>
+          <label class="campo"><span>Nome do grupo</span><input type="text" name="nome" maxlength="60" required placeholder="Ex.: Tapetes Higiênicos"></label>
+          <label class="campo"><span>Palavras-chave no nome do produto <small>uma por linha ou separadas por vírgula</small></span><textarea name="palavras" rows="3" placeholder="Ex.: Tapete Higiênico"></textarea></label>
+          <label class="campo"><span>SKUs <small>um por linha ou separados por vírgula · termine com * para pegar todos que começam igual (ex.: TAP-*)</small></span><textarea name="skus" rows="2"></textarea></label>
+          <div class="grupo-form-linha">
+            <label class="campo curto"><span>Prioridade <small>1 = mais alta</small></span><input type="number" name="prioridade" min="1" max="999" step="1" value="1"></label>
+            <label class="grupo-ativo"><input type="checkbox" name="ativo" checked> Ativo</label>
+          </div>
+          <p class="grupo-form-erro" role="alert" hidden></p>
+          <div class="grupo-form-botoes">
+            <button type="submit" class="botao primario">Salvar grupo</button>
+            <button type="button" class="botao secundario" data-acao="cancelar">Cancelar</button>
+          </div>
+        </form>
+        <button type="button" id="btn-novo-grupo" class="botao secundario">+ Novo grupo</button>
+      </details>
+    </section>
+
+    <div class="acoes">
+      <button type="button" id="btn-juntar" class="botao primario grande" disabled>
+        <span class="rotulo">Juntar etiquetas e guias de remessa</span>
+      </button>
+      <p id="estado-bibliotecas" class="estado-bibliotecas">Carregando componentes de leitura de PDF…</p>
+    </div>
+
+    <section id="progresso" class="cartao progresso" hidden aria-label="Progresso do processamento">
+      <div class="barra" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+        <div class="barra-preenchimento"></div>
+      </div>
+      <div class="progresso-info">
+        <span id="progresso-texto" aria-live="polite">Preparando…</span>
+        <span id="progresso-pct">0%</span>
+      </div>
+    </section>
+
+    <section id="resultado" class="cartao resultado" hidden aria-labelledby="titulo-resultado">
+      <div class="resultado-topo">
+        <div class="resultado-texto">
+          <h2 id="titulo-resultado">Resultado</h2>
+          <p id="resumo"></p>
+        </div>
+        <div class="resultado-acoes">
+        <button type="button" id="btn-reler" class="botao secundario" hidden title="Mantém o que já deu certo e lê de novo, com mais cuidado, só as etiquetas e guias que ficaram de fora">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a8 8 0 0 1 7.4 5H17a1 1 0 1 0 0 2h4a1 1 0 0 0 1-1V6a1 1 0 1 0-2 0v1.4A10 10 0 1 0 22 12a1 1 0 1 0-2 0 8 8 0 1 1-8-8Z"/></svg>
+          Ler de novo só os que deram erro
+        </button>
+        <button type="button" id="btn-baixar" class="botao primario">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a1 1 0 0 1 1 1v8.6l2.3-2.3a1 1 0 1 1 1.4 1.4l-4 4a1 1 0 0 1-1.4 0l-4-4a1 1 0 1 1 1.4-1.4l2.3 2.3V4a1 1 0 0 1 1-1Zm-7 14a1 1 0 0 1 1 1v1h12v-1a1 1 0 1 1 2 0v1a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-1a1 1 0 0 1 1-1Z"/></svg>
+          Baixar PDF completo
+        </button>
+        </div>
+      </div>
+      <p class="dica" id="dica-impressao">Para imprimir: escolha <strong>tamanho real (escala 100%)</strong>, papel <strong>100 × 150 mm</strong> e orientação <strong>retrato</strong>.</p>
+      <section id="grupos-resultado" class="grupos-resultado" hidden aria-labelledby="titulo-grupos-res">
+        <div class="grupos-res-topo">
+          <h3 id="titulo-grupos-res">Grupos deste lote</h3>
+          <div class="grupos-res-acoes">
+            <button type="button" id="btn-imprimir-sel" class="botao secundario" disabled>Imprimir selecionados</button>
+            <button type="button" id="btn-baixar-sel" class="botao secundario" disabled>Baixar selecionados</button>
+          </div>
+        </div>
+        <p class="grupos-res-dica">Cada pedido fica inteiro (etiqueta + guia) em um só grupo. Para mudar um pedido de grupo, clique na página dele na pré-visualização e escolha o grupo no alto.</p>
+        <div id="grupos-lista" class="grupos-lista"></div>
+      </section>
+      <div id="problemas"></div>
+      <div id="bloco-previa" class="bloco-previa">
+        <h3>Pré-visualização <span class="previa-dica">clique em uma página para ampliar</span></h3>
+        <div id="filtro-previa" class="filtro-previa" hidden><span></span><button type="button" class="botao secundario">Mostrar todas</button></div>
+        <div id="previa" class="previa"></div>
+      </div>
+    </section>
+
+    <section class="cartao grupos-config historico" aria-labelledby="titulo-historico">
+      <details id="historico-detalhes">
+        <summary>
+          <span class="grupos-config-titulo">
+            <h2 id="titulo-historico">Histórico de gerações</h2>
+            <span id="historico-resumo" class="contagem"></span>
+          </span>
+        </summary>
+        <p class="grupos-explica">Cada vez que um PDF é gerado, fica registrado aqui quantos pedidos e quantos produtos saíram, de qual loja e de qual lote. O histórico fica salvo neste computador, neste navegador.</p>
+        <div class="historico-filtro">
+          <label for="historico-dia">Mostrar o dia</label>
+          <button type="button" id="historico-dia-ant" class="botao secundario pequeno" title="Dia anterior" aria-label="Dia anterior">‹</button>
+          <input type="date" id="historico-dia">
+          <button type="button" id="historico-dia-prox" class="botao secundario pequeno" title="Próximo dia" aria-label="Próximo dia">›</button>
+          <button type="button" id="historico-hoje" class="botao secundario pequeno">Hoje</button>
+          <button type="button" id="historico-todos" class="botao secundario pequeno">Mostrar todos</button>
+          <span id="historico-filtro-info" class="historico-filtro-info"></span>
+        </div>
+        <div id="historico-totais" class="historico-totais"></div>
+        <div class="historico-tabela-wrap">
+          <table class="historico-tabela">
+            <thead><tr><th>Data e hora</th><th>Loja</th><th>Lote</th><th class="num">Pedidos</th><th class="num">Produtos</th><th class="num">Não incluídos</th></tr></thead>
+            <tbody id="historico-linhas"></tbody>
+          </table>
+        </div>
+        <p id="historico-vazio" class="grupos-explica">Nenhuma geração registrada ainda.</p>
+        <div class="historico-acoes">
+          <button type="button" id="btn-historico-csv" class="botao secundario pequeno">Exportar histórico (.csv)</button>
+          <button type="button" id="btn-historico-limpar" class="botao secundario pequeno">Limpar histórico</button>
+        </div>
+      </details>
+    </section>
+  </main>
+
+  <div id="ampliacao" class="ampliacao" role="dialog" aria-modal="true" aria-labelledby="ampliacao-titulo" hidden>
+    <div class="ampliacao-barra">
+      <span id="ampliacao-titulo"></span>
+      <div class="ampliacao-botoes">
+        <label class="amp-grupo" hidden>Grupo <select id="amp-grupo"></select></label>
+        <button type="button" data-acao="imprimir-pedido" class="fechar" title="Imprime de novo só as páginas deste pedido">Imprimir este pedido</button>
+        <button type="button" data-acao="anterior" aria-label="Página anterior">‹</button>
+        <button type="button" data-acao="proxima" aria-label="Próxima página">›</button>
+        <button type="button" data-acao="fechar" class="fechar">Fechar</button>
+      </div>
+    </div>
+    <div class="ampliacao-corpo"></div>
+  </div>
+
+  <noscript><p class="erro-geral">Ative o JavaScript para usar esta aplicação.</p></noscript>
+  <script src="app.js"></script>
+</body>
+</html>

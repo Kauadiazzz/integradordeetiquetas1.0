@@ -1,0 +1,8 @@
+# Etiquetas reais (dados de clientes) - nao publicar
+referencias/
+*.pdf
+
+# Sistema
+Thumbs.db
+desktop.ini
+.DS_Store
