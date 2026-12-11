@@ -381,6 +381,19 @@
     return itens;
   }
 
+  // Página que só tem texto nas faixas de cabeçalho/rodapé (6% do alto e de baixo) e
+  // nenhuma tinta no meio: é a sobra da impressão do navegador quando a guia passa um
+  // pouco de uma folha (ex.: Amazon333.pdf, pág. 2 só com data, "Amazon", link e "2/2").
+  const FAIXA_NAVEGADOR = 0.06;
+  function soCabecalhoRodape(itensTexto, [vx0, vy0, vx1, vy1], dados, w, h) {
+    const faixa = (vy1 - vy0) * FAIXA_NAVEGADOR;
+    const textos = itensTexto.filter((t) => t.str && t.str.trim() && t.transform);
+    if (!textos.length) return false;
+    if (textos.some((t) => t.transform[5] > vy0 + faixa && t.transform[5] < vy1 - faixa)) return false;
+    const y0 = Math.ceil(h * FAIXA_NAVEGADOR), y1 = Math.floor(h * (1 - FAIXA_NAVEGADOR));
+    return y1 > y0 && !caixaConteudo(dados.subarray(y0 * w * 4, y1 * w * 4), w, y1 - y0, CONFIG.limiarBranco);
+  }
+
   // Nome da loja na guia: "Obrigado por comprar com a ShengLong Store no site da Amazon."
   function extrairLoja(texto) {
     const t = String(texto || '').replace(/\s+/g, ' ');
@@ -472,6 +485,9 @@
           r.caixa = { l, b, r: rr, t };
           const bw = rr - l, bh = t - b;
           if (r.rot === 90 || r.rot === 270) { r.dw = bh; r.dh = bw; } else { r.dw = bw; r.dh = bh; }
+          // Guia impressa pelo navegador: página que só tem o cabeçalho e o rodapé da
+          // impressão (data, título, endereço da página, "2/2") — sobra, sem nada da guia.
+          if (arq.tipo === 'guias' && r.rot === 0 && !r.pedidos.length) r.soNavegador = soCabecalhoRodape(tc.items, [vx0, vy0, vx1, vy1], dados, w, h);
           // Folha com várias etiquetas-imagem (ex.: Amazon "4 por folha"): uma por registro.
           if (arq.tipo === 'etiquetas' && r.semTexto) {
             const partes = await dividirEtiquetas(page, vp, dados, w, h, r);
@@ -1545,10 +1561,13 @@
     const guias = new Map();
     const invalidas = new Map();
     for (const a of arqG) {
-      let atual = null, anterior = null, brancas = 0;
+      let atual = null, anterior = null, brancas = 0, semConteudo = 0;
       for (const r of a.registros) {
         if (r.erro) { prob(null, `Não foi possível ler esta página da guia de remessa (${r.erro}).`, local(r), { guias: [r] }); atual = null; anterior = null; continue; }
         if (r.vazia) { brancas++; atual = null; anterior = null; continue; }
+        // Só cabeçalho/rodapé do navegador: não é parte da guia — nem impressa, nem
+        // conta como 2ª página (assim a guia de 1 página segue no modelo escolhido).
+        if (r.soNavegador) { semConteudo++; continue; }
         let ids = r.pedidos;
         if (!ids.length && a.paginas === 1) {
           const n = pedidosDoNome(a.nome);
@@ -1577,6 +1596,7 @@
         atual = null; anterior = null;
       }
       if (brancas) avis(null, `${plural(brancas, 'página em branco ignorada', 'páginas em branco ignoradas')} no arquivo de guias.`, a.nome);
+      if (semConteudo) avis(null, `${plural(semConteudo, 'página sem conteúdo ignorada', 'páginas sem conteúdo ignoradas')} no arquivo de guias (só o cabeçalho e o rodapé da impressão do navegador).`, a.nome);
     }
     for (const [id, g] of guias) {
       if (!g.copias) continue;
@@ -3733,6 +3753,259 @@
     throw e;
   });
   bibliotecas.catch(() => {});
+
+  // ═══════════════ Puxar arquivos de uma pasta do computador (dia + período) ═══════════════
+  // Opção adicional: só ESCOLHE arquivos e os entrega a adicionarArquivos(), igual a arrastar.
+  // O filtro usa a data/hora do arquivo no computador (lastModified = quando terminou o download).
+  const pasta = (() => {
+    const q = (s) => document.getElementById(s);
+    const ui = {
+      detalhes: q('pasta-detalhes'), resumo: q('pasta-resumo'), escolher: q('pasta-escolher'), nome: q('pasta-nome'),
+      ler: q('pasta-ler'), input: q('pasta-input'), dia: q('pasta-dia'), ant: q('pasta-dia-ant'), prox: q('pasta-dia-prox'),
+      hoje: q('pasta-hoje'), livre: q('pasta-livre'), de: q('pasta-de'), ate: q('pasta-ate'), info: q('pasta-info'),
+      todos: q('pasta-todos'), linhas: q('pasta-linhas'), adicionar: q('pasta-adicionar'),
+    };
+    if (!ui.detalhes) return null;
+    const CHAVE_FILTRO = 'integrador.pastaFiltro';
+    // Períodos definidos pelo usuário: manhã = 06:00 até 11:30 (inclusive); tarde = do meio-dia em diante.
+    const PERIODOS = { manha: ['06:00', '11:30'], tarde: ['12:00', '23:59'], dia: ['00:00', '23:59'] };
+    const st = { handle: null, arquivos: null, tipos: new Map(), marcados: new Map(), lendo: false, geracao: 0 };
+    const temPicker = typeof window.showDirectoryPicker === 'function';
+
+    // ── Pasta lembrada entre sessões (só com o seletor de pastas do Edge/Chrome) ──
+    const bdPasta = () => new Promise((ok, falha) => {
+      const req = indexedDB.open('integrador-pasta', 1);
+      req.onupgradeneeded = () => req.result.createObjectStore('pasta');
+      req.onsuccess = () => ok(req.result);
+      req.onerror = () => falha(req.error);
+    });
+    const guardarHandle = async (h) => {
+      try { const db = await bdPasta(); db.transaction('pasta', 'readwrite').objectStore('pasta').put(h, 'atual'); } catch (e) { console.warn('Pasta:', e); }
+    };
+    const lerHandle = async () => {
+      try {
+        const db = await bdPasta();
+        return await new Promise((ok) => { const r = db.transaction('pasta').objectStore('pasta').get('atual'); r.onsuccess = () => ok(r.result || null); r.onerror = () => ok(null); });
+      } catch (_) { return null; }
+    };
+
+    // ── Filtro: dia + período ──
+    const periodo = () => (document.querySelector('input[name="pasta-periodo"]:checked') || {}).value || 'dia';
+    function janela() {
+      const dia = ui.dia.value;
+      if (!dia) return null;
+      const [a, m, d] = dia.split('-').map(Number);
+      const p = periodo();
+      const [de, ate] = p === 'livre' ? [ui.de.value, ui.ate.value] : PERIODOS[p];
+      if (!de || !ate) return null;
+      const hora = (t, extraMin) => { const [h, mi] = t.split(':').map(Number); return new Date(a, m - 1, d, h, mi + extraMin, 0, 0); };
+      const ini = hora(de, 0), fim = hora(ate, 1);   // "até 11:30" inclui o minuto 11:30 inteiro
+      if (fim <= ini) return { erro: 'O horário final precisa ser depois do inicial.' };
+      return { ini, fim, de, ate, p };
+    }
+    function salvarFiltro() {
+      try { localStorage.setItem(CHAVE_FILTRO, JSON.stringify({ periodo: periodo(), de: ui.de.value, ate: ui.ate.value })); } catch (_) { /* ignora */ }
+    }
+    function carregarFiltro() {
+      try {
+        const f = JSON.parse(localStorage.getItem(CHAVE_FILTRO) || 'null');
+        if (!f) return;
+        const r = document.querySelector(`input[name="pasta-periodo"][value="${f.periodo}"]`);
+        if (r) r.checked = true;
+        if (f.de) ui.de.value = f.de;
+        if (f.ate) ui.ate.value = f.ate;
+      } catch (_) { /* ignora */ }
+    }
+
+    // ── Leitura da pasta: só os PDFs que estão direto nela (sem subpastas) ──
+    async function lerPasta(pedirPermissao) {
+      if (!st.handle || st.lendo) return;
+      st.lendo = true;
+      ui.info.classList.remove('erro');
+      ui.info.textContent = 'Lendo a pasta…';
+      try {
+        let perm = await st.handle.queryPermission({ mode: 'read' });
+        if (perm !== 'granted' && pedirPermissao) perm = await st.handle.requestPermission({ mode: 'read' });
+        if (perm !== 'granted') {
+          st.arquivos = null;
+          ui.info.textContent = 'Clique em “Ler a pasta de novo” e permita o acesso para ver os arquivos.';
+          renderizar();
+          return;
+        }
+        const lista = [];
+        for await (const h of st.handle.values()) {
+          if (h.kind !== 'file' || !/\.pdf$/i.test(h.name)) continue;
+          try { lista.push(await h.getFile()); } catch (_) { /* arquivo em uso ou apagado: ignora */ }
+        }
+        st.arquivos = lista;
+      } catch (e) {
+        console.warn('Pasta:', e);
+        st.arquivos = null;
+        ui.info.classList.add('erro');
+        ui.info.textContent = 'Não foi possível ler a pasta. Escolha a pasta de novo.';
+      } finally { st.lendo = false; }
+      renderizar();
+    }
+    async function escolherPasta() {
+      if (estado.processando) return;
+      if (!temPicker) { ui.input.click(); return; }
+      try {
+        st.handle = await window.showDirectoryPicker({ id: 'integrador-pasta', mode: 'read', startIn: 'downloads' });
+      } catch (e) { if (e && e.name !== 'AbortError') console.warn('Pasta:', e); return; }
+      st.marcados.clear();
+      guardarHandle(st.handle);
+      mostrarNome();
+      await lerPasta(true);
+    }
+    // Alternativa sem o seletor de pastas: o navegador entrega todos os arquivos da pasta de uma vez.
+    ui.input.addEventListener('change', () => {
+      const files = ui.input.files ? [...ui.input.files] : [];
+      ui.input.value = '';
+      if (!files.length) return;
+      const primeiro = (files[0].webkitRelativePath || '').split('/')[0];
+      st.handle = null;
+      st.marcados.clear();
+      st.arquivos = files.filter((f) => /\.pdf$/i.test(f.name) && (f.webkitRelativePath || f.name).split('/').length <= 2);
+      ui.nome.textContent = primeiro ? `Pasta: ${primeiro}` : 'Pasta escolhida';
+      ui.ler.hidden = true;
+      renderizar();
+    });
+    function mostrarNome() {
+      ui.nome.textContent = st.handle ? `Pasta: ${st.handle.name}` : 'Nenhuma pasta escolhida';
+      ui.ler.hidden = !st.handle;
+    }
+
+    // ── Etiqueta ou guia? Lê só o texto da 1ª página (a etiqueta real é imagem, sem texto). ──
+    const chaveDe = (f) => `${f.name}|${f.size}|${f.lastModified}`;
+    async function classificar(f) {
+      const k = chaveDe(f);
+      if (st.tipos.has(k)) return st.tipos.get(k);
+      let tipo = '';
+      try {
+        await bibliotecas;
+        const dados = new Uint8Array(await f.arrayBuffer());
+        if (temCabecalhoPdf(dados)) {
+          const tarefa = pdfjs.getDocument(opcoesPdfjs(dados));
+          try {
+            const doc = await tarefa.promise;
+            const page = await doc.getPage(1);
+            const texto = juntarTexto((await page.getTextContent()).items);
+            if (/ID do pedido|Guia de remessa|Obrigado por comprar|packing.?slip/i.test(texto)) tipo = 'guias';
+            else if (texto.replace(/\s+/g, '').length < 8) tipo = 'etiquetas';
+          } finally { try { await tarefa.destroy(); } catch (_) { /* ignora */ } }
+        }
+      } catch (e) { console.warn('Pasta, leitura de', f.name, e); }
+      if (!tipo && loteDoArquivo(f.name)) tipo = 'etiquetas';
+      st.tipos.set(k, tipo);
+      return tipo;
+    }
+
+    const jaNaLista = (f) => { const k = chaveDe(f); return estado.etiquetas.some((a) => a.chave === k) || estado.guias.some((a) => a.chave === k); };
+    const fmtQuando = (ms) => new Date(ms).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+    let filtrados = [];
+
+    function renderizar() {
+      const ger = ++st.geracao;
+      ui.linhas.innerHTML = '';
+      const wrap = ui.linhas.closest('.historico-tabela-wrap');
+      filtrados = [];
+      ui.resumo.textContent = '';
+      if (!st.arquivos) { wrap.hidden = true; if (!st.handle && !ui.info.classList.contains('erro')) ui.info.textContent = ''; atualizarBotao(); return; }
+      const j = janela();
+      ui.info.classList.toggle('erro', !!(j && j.erro));
+      if (!j || j.erro) { wrap.hidden = true; ui.info.textContent = j ? j.erro : 'Escolha o dia.'; atualizarBotao(); return; }
+      const doDia = st.arquivos.filter((f) => diaLocal(new Date(f.lastModified)) === ui.dia.value);
+      filtrados = doDia.filter((f) => f.lastModified >= j.ini.getTime() && f.lastModified < j.fim.getTime())
+        .sort((a, b) => a.lastModified - b.lastModified);
+      const fora = doDia.length - filtrados.length;
+      const quando = j.p === 'dia' ? `em ${dataCurta(ui.dia.value)}` : `em ${dataCurta(ui.dia.value)}, das ${j.de} até ${j.ate}`;
+      ui.info.textContent = !st.arquivos.length ? 'Nenhum PDF nesta pasta.'
+        : !filtrados.length ? `Nenhum PDF baixado ${quando}.${fora ? ` (${plural(fora, 'outro arquivo', 'outros arquivos')} desse dia, fora do período.)` : ''}`
+          : `${plural(filtrados.length, 'PDF baixado', 'PDFs baixados')} ${quando}.${fora ? ` ${plural(fora, 'outro arquivo', 'outros arquivos')} desse dia ficaram fora do período.` : ''}`;
+      ui.resumo.textContent = filtrados.length ? plural(filtrados.length, 'arquivo no período', 'arquivos no período') : '';
+      wrap.hidden = !filtrados.length;
+      for (const f of filtrados) {
+        const k = chaveDe(f);
+        const ja = jaNaLista(f);
+        const tr = document.createElement('tr');
+        if (ja) tr.className = 'ja';
+        const cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.disabled = ja;
+        cb.setAttribute('aria-label', `Adicionar ${f.name}`);
+        const sel = document.createElement('select');
+        sel.disabled = ja;
+        sel.innerHTML = '<option value="">Lendo…</option><option value="etiquetas">1 · Etiquetas de envio</option><option value="guias">2 · Guias de remessa</option>';
+        const td = (conteudo, cls) => { const c = document.createElement('td'); if (cls) c.className = cls; c.append(conteudo); tr.append(c); return c; };
+        td(cb);
+        const cNome = td(f.name, 'nome');
+        if (ja) { const s = document.createElement('span'); s.className = 'sub'; s.textContent = 'já está na lista'; cNome.append(s); }
+        td(fmtQuando(f.lastModified));
+        td(fmtTamanho(f.size), 'num');
+        td(sel);
+        ui.linhas.append(tr);
+        const aplicar = (tipo) => {
+          sel.value = tipo;
+          sel.options[0].textContent = 'Escolha…';
+          sel.classList.toggle('indefinido', !tipo);
+          const m = st.marcados.has(k) ? st.marcados.get(k) : !!tipo;
+          cb.checked = !ja && !!tipo && m;
+          cb.disabled = ja || !tipo;
+          atualizarBotao();
+        };
+        cb.addEventListener('change', () => { st.marcados.set(k, cb.checked); atualizarBotao(); });
+        sel.addEventListener('change', () => { st.tipos.set(k, sel.value); st.marcados.set(k, !!sel.value); aplicar(sel.value); });
+        tr._arquivo = f; tr._cb = cb; tr._sel = sel;
+        classificar(f).then((tipo) => { if (ger === st.geracao) aplicar(st.tipos.get(k) || tipo); });
+      }
+      atualizarBotao();
+    }
+    function linhas() { return [...ui.linhas.children]; }
+    function atualizarBotao() {
+      const ls = linhas();
+      const marcadas = ls.filter((tr) => tr._cb.checked);
+      ui.adicionar.disabled = !marcadas.length || estado.processando;
+      ui.adicionar.textContent = marcadas.length ? `Adicionar ${plural(marcadas.length, 'arquivo marcado', 'arquivos marcados')} às listas` : 'Adicionar os marcados às listas';
+      const possiveis = ls.filter((tr) => !tr._cb.disabled);
+      ui.todos.disabled = !possiveis.length;
+      ui.todos.checked = !!possiveis.length && possiveis.every((tr) => tr._cb.checked);
+      ui.todos.indeterminate = marcadas.length > 0 && !ui.todos.checked;
+    }
+    ui.todos.addEventListener('change', () => {
+      for (const tr of linhas()) if (!tr._cb.disabled) { tr._cb.checked = ui.todos.checked; st.marcados.set(chaveDe(tr._arquivo), tr._cb.checked); }
+      atualizarBotao();
+    });
+    ui.adicionar.addEventListener('click', () => {
+      if (estado.processando) return;
+      const por = { etiquetas: [], guias: [] };
+      for (const tr of linhas()) if (tr._cb.checked && por[tr._sel.value]) por[tr._sel.value].push(tr._arquivo);
+      for (const tipo of ['etiquetas', 'guias']) if (por[tipo].length) adicionarArquivos(tipo, por[tipo]);
+      for (const tr of linhas()) st.marcados.delete(chaveDe(tr._arquivo));
+      renderizar();
+    });
+
+    // ── Eventos do filtro ──
+    const passo = (n) => { const b = ui.dia.value ? new Date(`${ui.dia.value}T12:00:00`) : new Date(); b.setDate(b.getDate() + n); ui.dia.value = diaLocal(b); renderizar(); };
+    ui.dia.addEventListener('change', renderizar);
+    ui.ant.addEventListener('click', () => passo(-1));
+    ui.prox.addEventListener('click', () => passo(1));
+    ui.hoje.addEventListener('click', () => { ui.dia.value = diaLocal(new Date()); renderizar(); });
+    for (const r of document.querySelectorAll('input[name="pasta-periodo"]')) {
+      r.addEventListener('change', () => { ui.livre.hidden = periodo() !== 'livre'; salvarFiltro(); renderizar(); });
+    }
+    for (const t of [ui.de, ui.ate]) t.addEventListener('change', () => { salvarFiltro(); renderizar(); });
+    ui.detalhes.addEventListener('toggle', () => { if (ui.detalhes.open) renderizar(); });
+    ui.escolher.addEventListener('click', escolherPasta);
+    ui.ler.addEventListener('click', () => lerPasta(true));
+
+    ui.dia.value = diaLocal(new Date());
+    carregarFiltro();
+    ui.livre.hidden = periodo() !== 'livre';
+    if (temPicker) {
+      lerHandle().then((h) => { if (h) { st.handle = h; mostrarNome(); lerPasta(false); } });
+    }
+    return { renderizar, janela, st };
+  })();
 
   // Interface para testes automatizados e diagnóstico (não altera o fluxo normal).
   window.IntegradorEtiquetas = {

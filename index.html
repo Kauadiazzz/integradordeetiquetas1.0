@@ -21,6 +21,51 @@
 
     <div id="erro-geral" class="erro-geral" role="alert" hidden></div>
 
+    <section class="cartao grupos-config pasta" aria-labelledby="titulo-pasta">
+      <details id="pasta-detalhes">
+        <summary>
+          <span class="grupos-config-titulo">
+            <h2 id="titulo-pasta">Puxar etiquetas e guias de uma pasta do computador</h2>
+            <span id="pasta-resumo" class="contagem"></span>
+          </span>
+        </summary>
+        <p class="grupos-explica">Escolha a pasta onde os PDFs são baixados (por exemplo, Downloads), o dia e o período. Valem a <strong>data e a hora em que cada arquivo foi baixado</strong> para o computador. Os arquivos escolhidos entram nas listas 1 e 2 abaixo, como se tivessem sido arrastados. Nada é apagado nem movido da pasta.</p>
+        <div class="pasta-linha">
+          <button type="button" id="pasta-escolher" class="botao secundario pequeno">Escolher pasta…</button>
+          <span id="pasta-nome" class="historico-filtro-info">Nenhuma pasta escolhida</span>
+          <button type="button" id="pasta-ler" class="botao secundario pequeno" hidden>Ler a pasta de novo</button>
+          <input type="file" id="pasta-input" webkitdirectory multiple hidden>
+        </div>
+        <div class="historico-filtro">
+          <label for="pasta-dia">Dia</label>
+          <button type="button" id="pasta-dia-ant" class="botao secundario pequeno" title="Dia anterior" aria-label="Dia anterior">‹</button>
+          <input type="date" id="pasta-dia">
+          <button type="button" id="pasta-dia-prox" class="botao secundario pequeno" title="Próximo dia" aria-label="Próximo dia">›</button>
+          <button type="button" id="pasta-hoje" class="botao secundario pequeno">Hoje</button>
+        </div>
+        <div class="historico-filtro pasta-periodos" role="radiogroup" aria-label="Período">
+          <span class="pasta-rotulo">Período</span>
+          <label class="pasta-periodo"><input type="radio" name="pasta-periodo" value="dia" checked> Dia inteiro</label>
+          <label class="pasta-periodo"><input type="radio" name="pasta-periodo" value="manha"> Manhã <small>06:00 às 11:30</small></label>
+          <label class="pasta-periodo"><input type="radio" name="pasta-periodo" value="tarde"> Tarde <small>do meio-dia em diante</small></label>
+          <label class="pasta-periodo"><input type="radio" name="pasta-periodo" value="livre"> Outro horário</label>
+          <span id="pasta-livre" class="pasta-livre" hidden>
+            das <input type="time" id="pasta-de" value="06:00"> até <input type="time" id="pasta-ate" value="11:30">
+          </span>
+        </div>
+        <p id="pasta-info" class="historico-filtro-info pasta-info"></p>
+        <div class="historico-tabela-wrap" hidden>
+          <table class="historico-tabela pasta-tabela">
+            <thead><tr><th><input type="checkbox" id="pasta-todos" aria-label="Marcar todos"></th><th>Arquivo</th><th>Baixado em</th><th class="num">Tamanho</th><th>Vai para</th></tr></thead>
+            <tbody id="pasta-linhas"></tbody>
+          </table>
+        </div>
+        <div class="historico-acoes">
+          <button type="button" id="pasta-adicionar" class="botao primario pequeno" disabled>Adicionar os marcados às listas</button>
+        </div>
+      </details>
+    </section>
+
     <section class="cartao" data-secao="etiquetas" aria-labelledby="titulo-etiquetas">
       <div class="cartao-topo">
         <span class="passo" aria-hidden="true">1</span>

@@ -325,3 +325,19 @@ body.gerando-grupo { cursor: progress; }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; }
 }
+
+/* Puxar arquivos de uma pasta do computador, por dia e período */
+.pasta-linha { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.pasta-rotulo { font-weight: 600; margin-right: 4px; }
+.pasta-periodos .pasta-periodo { display: inline-flex; align-items: center; gap: 5px; padding: 5px 10px; border: 1px solid var(--borda); border-radius: 999px; background: #fff; cursor: pointer; font-weight: 400; margin: 0; }
+.pasta-periodos .pasta-periodo:has(input:checked) { border-color: var(--primaria); background: var(--primaria-clara); }
+.pasta-periodos .pasta-periodo small { color: var(--texto-2); }
+.pasta-livre { display: inline-flex; align-items: center; gap: 6px; }
+.pasta-livre input[type=time] { font: inherit; padding: 5px 8px; border: 1px solid var(--borda); border-radius: 8px; background: #fff; color: inherit; }
+.pasta-info { margin: 0 0 10px; }
+.pasta-info.erro { color: var(--erro); }
+.pasta-tabela td:first-child, .pasta-tabela th:first-child { width: 28px; }
+.pasta-tabela td.nome { overflow-wrap: anywhere; }
+.pasta-tabela select { font: inherit; padding: 3px 6px; border: 1px solid var(--borda); border-radius: 6px; background: #fff; }
+.pasta-tabela select.indefinido { border-color: var(--aviso); background: var(--aviso-claro); }
+.pasta-tabela tr.ja td { color: var(--texto-2); }
